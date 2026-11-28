@@ -1,0 +1,6 @@
+{
+  "name": "Zil Union Doc",
+  "description": "Sistema profissional para unir, organizar, pré-visualizar e exportar arquivos PDF e DOCX com rapidez e facilidade.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
