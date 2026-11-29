@@ -134,10 +134,13 @@ export async function convertDocxToPdf(
       logging: false,
       windowWidth: 794,
       onclone: (clonedDoc) => {
-        const styles = clonedDoc.querySelectorAll('style');
-        styles.forEach((s) => {
-          if (s.textContent?.includes('oklch')) {
-            s.remove();
+        const styles = clonedDoc.querySelectorAll('style, link[rel="stylesheet"]');
+        styles.forEach((s) => s.remove());
+        const allElements = clonedDoc.querySelectorAll('*');
+        allElements.forEach((el) => {
+          const styleAttr = el.getAttribute('style');
+          if (styleAttr && styleAttr.includes('oklch')) {
+            el.setAttribute('style', styleAttr.replace(/oklch\([^)]+\)/g, '#333333'));
           }
         });
       },
@@ -156,10 +159,13 @@ export async function convertDocxToPdf(
         letterRendering: true,
         windowWidth: 794,
         onclone: (clonedDoc: Document) => {
-          const styles = clonedDoc.querySelectorAll('style');
-          styles.forEach((s) => {
-            if (s.textContent?.includes('oklch')) {
-              s.remove();
+          const styles = clonedDoc.querySelectorAll('style, link[rel="stylesheet"]');
+          styles.forEach((s) => s.remove());
+          const allElements = clonedDoc.querySelectorAll('*');
+          allElements.forEach((el) => {
+            const styleAttr = el.getAttribute('style');
+            if (styleAttr && styleAttr.includes('oklch')) {
+              el.setAttribute('style', styleAttr.replace(/oklch\([^)]+\)/g, '#333333'));
             }
           });
         },
