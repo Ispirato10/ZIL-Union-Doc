@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Header } from './components/Header';
 import { FileDropzone } from './components/FileDropzone';
 import { DocumentList } from './components/DocumentList';
@@ -22,6 +22,9 @@ export default function App() {
   const [isReconverting, setIsReconverting] = useState<boolean>(false);
   const [isLoggingIn, setIsLoggingIn] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string>('');
+
+  const driveBannerRef = useRef<HTMLDivElement>(null);
+  const documentListRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -51,7 +54,7 @@ export default function App() {
         setIsDriveBannerDismissed(false);
       }
     } catch (err: any) {
-      setAuthError('Não foi possível conectar ao Google Drive. Verifique se pop-ups estão liberados e tente novamente.');
+      setAuthError(err.message || 'Não foi possível conectar ao Google Drive. Verifique se pop-ups estão liberados e tente novamente.');
     } finally {
       setIsLoggingIn(false);
     }
@@ -64,6 +67,15 @@ export default function App() {
 
   const handleAddDocuments = (newDocs: DocumentItem[]) => {
     setDocuments((prev) => [...prev, ...newDocs]);
+
+    // Smooth scroll based on Google Drive connection status
+    setTimeout(() => {
+      if (!userEmail) {
+        driveBannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else {
+        documentListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 200);
   };
 
   const handleDocxDetected = () => {
@@ -183,7 +195,7 @@ export default function App() {
         )}
 
         {authError && (
-          <div className="glass-surface p-3.5 rounded-2xl border-red-300/70 dark:border-red-800/70 text-red-700 dark:text-red-300 text-sm flex items-center justify-between gap-3">
+          <div className="glass-surface p-3.5 rounded-2xl border-red-300/70 dark:border-red-800/70 text-red-700 dark:text-red-300 text-sm flex items-center justify-between gap-3 animate-fadeIn">
             <div className="flex items-center gap-2 relative z-10">
               <AlertCircle className="w-5 h-5 shrink-0" />
               <span>{authError}</span>
@@ -204,30 +216,34 @@ export default function App() {
           onDocxDetected={handleDocxDetected}
         />
 
-        {/* Creative notice when DOC/DOCX is attached and Google Drive is not connected (or needs reconversion) */}
-        <DriveFidelityBanner
-          hasWordFiles={hasWordFiles}
-          hasLocalWordFiles={hasLocalWordFiles}
-          isDriveConnected={!!userEmail}
-          isDismissed={isDriveBannerDismissed}
-          isReconverting={isReconverting}
-          isLoggingIn={isLoggingIn}
-          onDismiss={() => setIsDriveBannerDismissed(true)}
-          onGoogleLogin={handleGoogleLogin}
-          onReconvertWithDrive={handleReconvertWithDrive}
-        />
+        {/* Creative notice when DOC/DOCX is attached and Google Drive is not connected */}
+        <div ref={driveBannerRef}>
+          <DriveFidelityBanner
+            hasWordFiles={hasWordFiles}
+            hasLocalWordFiles={hasLocalWordFiles}
+            isDriveConnected={!!userEmail}
+            isDismissed={isDriveBannerDismissed}
+            isReconverting={isReconverting}
+            isLoggingIn={isLoggingIn}
+            onDismiss={() => setIsDriveBannerDismissed(true)}
+            onGoogleLogin={handleGoogleLogin}
+            onReconvertWithDrive={handleReconvertWithDrive}
+          />
+        </div>
 
-        {/* Document Sequence List with staggered entrance & drag-and-drop */}
-        <DocumentList
-          documents={documents}
-          onRemoveDocument={handleRemoveDocument}
-          onClearAll={handleClearAll}
-          onMoveDocument={handleMoveDocument}
-          onReorderDocuments={handleReorderDocuments}
-        />
+        {/* Document Sequence List */}
+        <div ref={documentListRef}>
+          <DocumentList
+            documents={documents}
+            onRemoveDocument={handleRemoveDocument}
+            onClearAll={handleClearAll}
+            onMoveDocument={handleMoveDocument}
+            onReorderDocuments={handleReorderDocuments}
+          />
+        </div>
 
         {/* Export / Merge Panel */}
-        <ExportPanel documents={documents} />
+        <ExportPanel documents={documents} onClearAll={handleClearAll} />
       </main>
 
       {/* Footer */}

@@ -5,9 +5,10 @@ import { PDFDocument } from 'pdf-lib';
 
 interface ExportPanelProps {
   documents: DocumentItem[];
+  onClearAll: () => void;
 }
 
-export const ExportPanel: React.FC<ExportPanelProps> = ({ documents }) => {
+export const ExportPanel: React.FC<ExportPanelProps> = ({ documents, onClearAll }) => {
   const [settings, setSettings] = useState<ExportSettings>({
     fileName: 'documento_unificado_zil.pdf',
     quality: 'standard',
@@ -26,7 +27,7 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({ documents }) => {
 
     setIsMerging(true);
     setErrorMessage('');
-    setSuccessMessage('');
+    setSuccessMessage('🔄 Unificando documentos com máxima fidelidade e otimização...');
 
     try {
       const mergedPdf = await PDFDocument.create();
@@ -46,6 +47,8 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({ documents }) => {
       const blob = new Blob([pdfBytes.buffer as ArrayBuffer], { type: 'application/pdf' });
       const finalName = settings.fileName.endsWith('.pdf') ? settings.fileName : `${settings.fileName}.pdf`;
 
+      let savedSuccessfully = false;
+
       if ('showSaveFilePicker' in window) {
         try {
           const handle = await (window as any).showSaveFilePicker({
@@ -60,17 +63,24 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({ documents }) => {
           const writable = await handle.createWritable();
           await writable.write(blob);
           await writable.close();
-          setSuccessMessage('Arquivo salvo com sucesso na pasta escolhida!');
+          savedSuccessfully = true;
         } catch (err: any) {
           if (err.name !== 'AbortError') {
             downloadBlob(blob, finalName);
+            savedSuccessfully = true;
           }
         }
       } else {
         downloadBlob(blob, finalName);
+        savedSuccessfully = true;
       }
 
-      setSuccessMessage('PDF unificado gerado com sucesso!');
+      if (savedSuccessfully) {
+        setSuccessMessage('✨ PDF unificado gerado e salvo com sucesso! Lista limpa para novos arquivos.');
+        setTimeout(() => {
+          onClearAll();
+        }, 1800);
+      }
     } catch (err: any) {
       console.error('Error merging PDFs:', err);
       setErrorMessage(`Erro ao gerar PDF: ${err.message || 'Falha na unificação'}`);
@@ -88,13 +98,12 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({ documents }) => {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    setSuccessMessage('Download iniciado com sucesso!');
   };
 
   if (documents.length === 0) return null;
 
   return (
-    <div className="glass-accent text-white p-6">
+    <div className="glass-accent text-white p-6 transition-all duration-300">
       <div className="absolute -right-10 -bottom-10 w-64 h-64 bg-cyan-400/15 rounded-full blur-3xl pointer-events-none" />
 
       <div className="relative z-10">
@@ -158,7 +167,7 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({ documents }) => {
             {isMerging ? (
               <>
                 <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
-                <span>Gerando PDF Unificado...</span>
+                <span>Processando unificação...</span>
               </>
             ) : (
               <>
@@ -170,14 +179,14 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({ documents }) => {
         </div>
 
         {successMessage && (
-          <div className="mt-4 p-3 rounded-xl bg-emerald-500/25 backdrop-blur-md border border-emerald-400/35 text-emerald-100 text-sm flex items-center gap-2">
-            <CheckCircle className="w-5 h-5 shrink-0" />
-            <span>{successMessage}</span>
+          <div className="mt-4 p-3.5 rounded-xl bg-emerald-500/25 backdrop-blur-md border border-emerald-400/35 text-emerald-100 text-sm flex items-center gap-2.5 animate-fadeIn">
+            <CheckCircle className="w-5 h-5 shrink-0 text-emerald-300" />
+            <span className="font-medium">{successMessage}</span>
           </div>
         )}
 
         {errorMessage && (
-          <div className="mt-4 p-3 rounded-xl bg-red-500/25 backdrop-blur-md border border-red-400/35 text-red-100 text-sm flex items-center gap-2">
+          <div className="mt-4 p-3.5 rounded-xl bg-red-500/25 backdrop-blur-md border border-red-400/35 text-red-100 text-sm flex items-center gap-2.5 animate-fadeIn">
             <span>{errorMessage}</span>
           </div>
         )}
