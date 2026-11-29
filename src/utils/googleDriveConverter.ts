@@ -13,7 +13,7 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
 
 /**
  * Converts a .doc or .docx file to PDF using Google Drive API cloud conversion (100% Microsoft Word fidelity).
- * Falls back to client-side conversion if not authenticated or if API fails.
+ * When connected to Google Drive, strictly uses Google Drive cloud conversion. Falls back to local engine only if not connected.
  */
 export async function convertDocxToPdfWithDrive(
   file: File,
@@ -23,6 +23,7 @@ export async function convertDocxToPdfWithDrive(
   const token = await getAccessToken();
 
   if (!token) {
+    onProgress?.(30, 'Google Drive não conectado. Usando conversão local...');
     const fallback = await clientConvertDocxToPdf(arrayBuffer, file.name, onProgress);
     return { ...fallback, usedDrive: false };
   }
@@ -64,6 +65,9 @@ export async function convertDocxToPdfWithDrive(
 
     if (!uploadRes.ok) {
       const errText = await uploadRes.text();
+      if (uploadRes.status === 401 || uploadRes.status === 403) {
+        throw new Error('Sessão do Google Drive expirada ou sem permissão. Por favor, reconecte.');
+      }
       throw new Error(`Google Drive upload failed (${uploadRes.status}): ${errText}`);
     }
 
@@ -74,7 +78,7 @@ export async function convertDocxToPdfWithDrive(
       throw new Error('Google Drive file ID not received');
     }
 
-    onProgress?.(62, 'Convertendo margens, cabeçalhos e fontes em PDF...');
+    onProgress?.(62, 'Convertendo margens, cabeçalhos e fontes em PDF na nuvem...');
 
     // Step 2: Export the Google Doc as PDF
     const exportRes = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}/export?mimeType=application/pdf`, {
@@ -85,8 +89,9 @@ export async function convertDocxToPdfWithDrive(
     });
 
     if (!exportRes.ok) {
+      const exportErr = await exportRes.text();
       await deleteDriveFile(fileId, token).catch(() => {});
-      throw new Error('Failed to export Google Doc as PDF');
+      throw new Error(`Google Drive export failed (${exportRes.status}): ${exportErr}`);
     }
 
     const pdfBlob = await exportRes.blob();
@@ -102,7 +107,7 @@ export async function convertDocxToPdfWithDrive(
     const { parsePdfFile } = await import('./pdfHelper');
     const parsed = await parsePdfFile(pdfArrayBuffer);
 
-    onProgress?.(100, 'Conversão concluída com fidelidade máxima!');
+    onProgress?.(100, 'Conversão concluída via Google Drive com fidelidade máxima!');
 
     return {
       pdfArrayBuffer,
@@ -111,10 +116,8 @@ export async function convertDocxToPdfWithDrive(
       usedDrive: true,
     };
   } catch (err: any) {
-    console.warn('Google Drive conversion failed, falling back to local engine:', err?.message || err);
-    onProgress?.(20, 'Alternando para conversão local automática...');
-    const fallback = await clientConvertDocxToPdf(arrayBuffer, file.name, onProgress);
-    return { ...fallback, usedDrive: false };
+    console.error('Google Drive cloud conversion error:', err);
+    throw err; // Propagate error so user sees exact cause on Vercel
   }
 }
 

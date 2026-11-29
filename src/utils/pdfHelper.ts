@@ -2,7 +2,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import { PDFDocument } from 'pdf-lib';
 import * as docx from 'docx-preview';
 import html2canvas from 'html2canvas';
-import html2pdf from 'html2pdf.js';
+import jsPDF from 'jspdf';
 
 // Configure PDF.js worker using modern Vite asset URL import
 if (typeof window !== 'undefined') {
@@ -65,7 +65,7 @@ export async function renderHighResPage(arrayBuffer: ArrayBuffer, pageIndex: num
 }
 
 /**
- * Converts a .doc or .docx file ArrayBuffer into a high-fidelity PDF ArrayBuffer using docx-preview + html2pdf.js ensuring headers, footers, margins, and structures are fully detected and preserved.
+ * Converts a .doc or .docx file ArrayBuffer into a high-fidelity PDF ArrayBuffer using docx-preview + html2canvas + jsPDF ensuring headers, footers, margins, and structures are fully detected and preserved without production bundle issues.
  */
 export async function convertDocxToPdf(
   arrayBuffer: ArrayBuffer,
@@ -104,7 +104,6 @@ export async function convertDocxToPdf(
 
   try {
     onProgress?.(28, 'Renderizando elementos e formatação Word...');
-    // Render docx with pristine formatting, headers, footers, margins, and page breaks via docx-preview
     await docx.renderAsync(arrayBuffer, container, undefined, {
       inWrapper: true,
       ignoreWidth: false,
@@ -121,13 +120,11 @@ export async function convertDocxToPdf(
     });
 
     onProgress?.(48, 'Estabilizando layout e imagens...');
-    // Wait for full layout and paint stabilization
     await new Promise((resolve) => setTimeout(resolve, 600));
 
     const targetElement = container.querySelector('.docx-wrapper') || container;
 
     onProgress?.(64, 'Gerando miniatura da primeira página...');
-    // Generate thumbnail for document card
     const thumbCanvas = await html2canvas(targetElement as HTMLElement, {
       scale: 1,
       useCORS: true,
@@ -147,34 +144,45 @@ export async function convertDocxToPdf(
     });
     const firstPageThumbnail = thumbCanvas.toDataURL('image/jpeg', 0.85);
 
-    onProgress?.(82, 'Compilando páginas A4 em PDF...');
-    // Use html2pdf.js for professional native A4 pagination, margins, headers/footers, and styling
-    const opt = {
-      margin: 10, // 10mm professional margin
-      image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: {
-        scale: 2,
-        useCORS: true,
-        logging: false,
-        letterRendering: true,
-        windowWidth: 794,
-        onclone: (clonedDoc: Document) => {
-          const styles = clonedDoc.querySelectorAll('style, link[rel="stylesheet"]');
-          styles.forEach((s) => s.remove());
-          const allElements = clonedDoc.querySelectorAll('*');
-          allElements.forEach((el) => {
-            const styleAttr = el.getAttribute('style');
-            if (styleAttr && styleAttr.includes('oklch')) {
-              el.setAttribute('style', styleAttr.replace(/oklch\([^)]+\)/g, '#333333'));
-            }
-          });
-        },
+    onProgress?.(80, 'Compilando páginas em PDF de alta fidelidade...');
+    const mainCanvas = await html2canvas(targetElement as HTMLElement, {
+      scale: 2,
+      useCORS: true,
+      logging: false,
+      windowWidth: 794,
+      onclone: (clonedDoc) => {
+        const styles = clonedDoc.querySelectorAll('style, link[rel="stylesheet"]');
+        styles.forEach((s) => s.remove());
+        const allElements = clonedDoc.querySelectorAll('*');
+        allElements.forEach((el) => {
+          const styleAttr = el.getAttribute('style');
+          if (styleAttr && styleAttr.includes('oklch')) {
+            el.setAttribute('style', styleAttr.replace(/oklch\([^)]+\)/g, '#333333'));
+          }
+        });
       },
-      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-      pagebreak: { mode: ['css', 'legacy'] },
-    };
+    });
 
-    const pdfBlob = await (html2pdf() as any).from(targetElement).set(opt).outputPdf('blob');
+    const imgData = mainCanvas.toDataURL('image/jpeg', 0.95);
+    const pdf = new jsPDF('p', 'mm', 'a4');
+    const pdfWidth = pdf.internal.pageSize.getWidth();
+    const pdfPageHeight = pdf.internal.pageSize.getHeight();
+    const imgHeight = (mainCanvas.height * pdfWidth) / mainCanvas.width;
+
+    let heightLeft = imgHeight;
+    let position = 0;
+
+    pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, imgHeight);
+    heightLeft -= pdfPageHeight;
+
+    while (heightLeft > 0) {
+      position = heightLeft - imgHeight;
+      pdf.addPage();
+      pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, imgHeight);
+      heightLeft -= pdfPageHeight;
+    }
+
+    const pdfBlob = pdf.output('blob');
     const pdfArrayBuffer = await pdfBlob.arrayBuffer();
 
     onProgress?.(94, 'Contando páginas e finalizando PDF...');
